@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import * as SecureStore from 'expo-secure-store';
+import { config } from '../config';
 
 const TOKEN_KEY = 'auth_token';
 const SERVER_URL_KEY = 'server_url';
@@ -33,11 +34,16 @@ export const removeStoredToken = async (): Promise<void> => {
 
 export const getServerUrl = async (): Promise<string> => {
   try {
-    const url = await SecureStore.getItemAsync(SERVER_URL_KEY);
-    return url || 'http://localhost:8000';
+    // First check if user has set a custom URL
+    const customUrl = await SecureStore.getItemAsync(SERVER_URL_KEY);
+    if (customUrl) {
+      return customUrl;
+    }
+    // Fall back to env config
+    return config.apiUrl;
   } catch (error) {
     console.warn('Failed to get server URL:', error);
-    return 'http://localhost:8000';
+    return config.apiUrl;
   }
 };
 

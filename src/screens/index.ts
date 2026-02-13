@@ -1,7 +1,15 @@
 export { LoginScreen } from './LoginScreen';
+export { RegisterScreen } from './RegisterScreen';
 export { ScannerScreen } from './ScannerScreen';
 export { ManualEntryScreen } from './ManualEntryScreen';
 export { ConfirmTransitScreen } from './ConfirmTransitScreen';
 export { SuccessScreen } from './SuccessScreen';
 export { ActivityScreen } from './ActivityScreen';
 export { SettingsScreen } from './SettingsScreen';
+export { StudentsScreen } from './StudentsScreen';
+export { CreateStudentScreen } from './CreateStudentScreen';
+export { GuardiansScreen } from './GuardiansScreen';
+export { CreateGuardianScreen } from './CreateGuardianScreen';
+export { AccessCodesScreen } from './AccessCodesScreen';
+export { GenerateCodeScreen } from './GenerateCodeScreen';
+export { QRCodeScreen } from './QRCodeScreen';

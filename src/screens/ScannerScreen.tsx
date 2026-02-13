@@ -1,29 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, SafeAreaView } from 'react-native';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { verifyCode } from '../api';
 import { Button } from '../components';
+import { ScannerStackParamList } from '../navigation/MainNavigator';
 
-type RootStackParamList = {
-  Scanner: undefined;
-  ConfirmTransit: {
-    accessCode: any;
-    guardian: any;
-    student: any;
-    studentStatus: any;
-  };
-  ManualEntry: undefined;
-};
+type TransitType = 'drop_off' | 'pick_up';
 
 export const ScannerScreen: React.FC = () => {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [transitType, setTransitType] = useState<TransitType>('drop_off');
+  const [isPaused, setIsPaused] = useState(false);
+  const navigation = useNavigation<NativeStackNavigationProp<ScannerStackParamList>>();
 
   useEffect(() => {
     setIsMounted(true);
@@ -38,7 +32,7 @@ export const ScannerScreen: React.FC = () => {
 
   const handleBarCodeScanned = async (result: BarcodeScanningResult) => {
     const { data } = result;
-    if (scanned || isProcessing) return;
+    if (scanned || isProcessing || isPaused) return;
 
     setScanned(true);
     setIsProcessing(true);
@@ -46,19 +40,20 @@ export const ScannerScreen: React.FC = () => {
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-      const result = await verifyCode(data);
+      const response = await verifyCode(data);
 
-      if (result.success && result.data) {
+      if (response.success && response.data) {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         navigation.navigate('ConfirmTransit', {
-          accessCode: result.data.access_code,
-          guardian: result.data.guardian,
-          student: result.data.student,
-          studentStatus: result.data.student_status,
+          accessCode: response.data.access_code,
+          guardian: response.data.guardian,
+          student: response.data.student,
+          studentStatus: response.data.student_status,
+          transitType,
         });
       } else {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert('Invalid Code', result.message || 'The scanned code is not valid.');
+        Alert.alert('Invalid Code', response.message || 'The scanned code is not valid.');
       }
     } catch (error: any) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -71,6 +66,19 @@ export const ScannerScreen: React.FC = () => {
       setTimeout(() => setScanned(false), 2000);
     }
   };
+
+  const handleViewRecords = () => {
+    setIsPaused(true);
+    // @ts-ignore - Navigate to Activity tab in parent navigator
+    navigation.getParent()?.navigate('Activity');
+  };
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      setIsPaused(false);
+    });
+    return unsubscribe;
+  }, [navigation]);
 
   if (!permission) {
     return (
@@ -89,84 +97,150 @@ export const ScannerScreen: React.FC = () => {
     );
   }
 
+  const isDropOff = transitType === 'drop_off';
+
   return (
-    <View style={styles.container}>
-      <CameraView
-        style={styles.camera}
-        facing="back"
-        barcodeScannerSettings={{
-          barcodeTypes: ['qr'] as const,
-        }}
-        onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-      >
-        <View style={styles.overlay}>
-          <View style={styles.header}>
-            <Text style={styles.title}>Scan QR Code</Text>
-            <Text style={styles.subtitle}>Position the QR code within the frame</Text>
-          </View>
-
-          <View style={styles.scanArea}>
-            <View style={styles.corner} />
-            <View style={[styles.corner, styles.cornerTopRight]} />
-            <View style={[styles.corner, styles.cornerBottomLeft]} />
-            <View style={[styles.corner, styles.cornerBottomRight]} />
-          </View>
-
-          <View style={styles.footer}>
-            <TouchableOpacity
-              style={styles.manualButton}
-              onPress={() => navigation.navigate('ManualEntry')}
-            >
-              <Text style={styles.manualButtonText}>Enter Code Manually</Text>
-            </TouchableOpacity>
-          </View>
+    <SafeAreaView style={styles.container}>
+      {/* Header with Mode Selector */}
+      <View style={styles.header}>
+        <Text style={styles.title}>Scan QR Code</Text>
+        <View style={styles.modeSelector}>
+          <TouchableOpacity
+            style={[
+              styles.modeButton,
+              isDropOff && styles.modeButtonActiveDropOff,
+            ]}
+            onPress={() => setTransitType('drop_off')}
+          >
+            <Text style={[styles.modeButtonText, isDropOff && styles.modeButtonTextActive]}>
+              Drop Off
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.modeButton,
+              !isDropOff && styles.modeButtonActivePickUp,
+            ]}
+            onPress={() => setTransitType('pick_up')}
+          >
+            <Text style={[styles.modeButtonText, !isDropOff && styles.modeButtonTextActive]}>
+              Pick Up
+            </Text>
+          </TouchableOpacity>
         </View>
-      </CameraView>
+      </View>
 
-      {isProcessing && (
-        <View style={styles.processingOverlay}>
-          <Text style={styles.processingText}>Verifying...</Text>
-        </View>
-      )}
-    </View>
+      {/* Camera Scanner */}
+      <View style={styles.cameraContainer}>
+        <CameraView
+          style={styles.camera}
+          facing="back"
+          barcodeScannerSettings={{
+            barcodeTypes: ['qr'] as const,
+          }}
+          onBarcodeScanned={scanned || isPaused ? undefined : handleBarCodeScanned}
+        >
+          <View style={styles.overlay}>
+            <View style={styles.scanArea}>
+              <View style={[styles.corner, isDropOff ? styles.cornerDropOff : styles.cornerPickUp]} />
+              <View style={[styles.corner, styles.cornerTopRight, isDropOff ? styles.cornerDropOff : styles.cornerPickUp]} />
+              <View style={[styles.corner, styles.cornerBottomLeft, isDropOff ? styles.cornerDropOff : styles.cornerPickUp]} />
+              <View style={[styles.corner, styles.cornerBottomRight, isDropOff ? styles.cornerDropOff : styles.cornerPickUp]} />
+            </View>
+            <Text style={styles.scanHint}>Position QR code within the frame</Text>
+          </View>
+        </CameraView>
+
+        {isProcessing && (
+          <View style={styles.processingOverlay}>
+            <Text style={styles.processingText}>Verifying...</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Footer Actions */}
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={styles.recordsButton}
+          onPress={handleViewRecords}
+        >
+          <Text style={styles.recordsButtonText}>View Records</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.manualButton}
+          onPress={() => navigation.navigate('ManualEntry', { transitType })}
+        >
+          <Text style={styles.manualButtonText}>Enter Code Manually</Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  camera: {
-    flex: 1,
-    width: '100%',
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 60,
+    backgroundColor: '#1f2937',
   },
   header: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 20,
     alignItems: 'center',
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
     color: '#fff',
-    marginBottom: 8,
+    marginBottom: 16,
   },
-  subtitle: {
+  modeSelector: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 12,
+    padding: 4,
+  },
+  modeButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderRadius: 8,
+    minWidth: 120,
+    alignItems: 'center',
+  },
+  modeButtonActiveDropOff: {
+    backgroundColor: '#22c55e',
+  },
+  modeButtonActivePickUp: {
+    backgroundColor: '#3b82f6',
+  },
+  modeButtonText: {
     fontSize: 16,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.6)',
+  },
+  modeButtonTextActive: {
     color: '#fff',
-    opacity: 0.8,
+  },
+  cameraContainer: {
+    flex: 1,
+    marginHorizontal: 24,
+    borderRadius: 16,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  camera: {
+    flex: 1,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   scanArea: {
-    width: 250,
-    height: 250,
+    width: 220,
+    height: 220,
     backgroundColor: 'transparent',
     position: 'relative',
   },
@@ -174,24 +248,29 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 40,
     height: 40,
-    borderColor: '#fff',
-    borderWidth: 3,
+    borderWidth: 4,
     borderRightWidth: 0,
     borderBottomWidth: 0,
     top: 0,
     left: 0,
   },
+  cornerDropOff: {
+    borderColor: '#22c55e',
+  },
+  cornerPickUp: {
+    borderColor: '#3b82f6',
+  },
   cornerTopRight: {
     right: 0,
     left: undefined,
     borderLeftWidth: 0,
-    borderRightWidth: 3,
+    borderRightWidth: 4,
   },
   cornerBottomLeft: {
     bottom: 0,
     top: undefined,
     borderTopWidth: 0,
-    borderBottomWidth: 3,
+    borderBottomWidth: 4,
   },
   cornerBottomRight: {
     bottom: 0,
@@ -200,17 +279,37 @@ const styles = StyleSheet.create({
     left: undefined,
     borderTopWidth: 0,
     borderLeftWidth: 0,
-    borderBottomWidth: 3,
-    borderRightWidth: 3,
+    borderBottomWidth: 4,
+    borderRightWidth: 4,
+  },
+  scanHint: {
+    color: '#fff',
+    fontSize: 14,
+    marginTop: 24,
+    opacity: 0.8,
   },
   footer: {
+    padding: 24,
+    gap: 12,
+  },
+  recordsButton: {
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    backgroundColor: '#fff',
+    borderRadius: 12,
     alignItems: 'center',
   },
+  recordsButtonText: {
+    color: '#1f2937',
+    fontSize: 16,
+    fontWeight: '600',
+  },
   manualButton: {
-    paddingVertical: 12,
+    paddingVertical: 16,
     paddingHorizontal: 24,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 12,
+    alignItems: 'center',
   },
   manualButtonText: {
     color: '#fff',
@@ -222,15 +321,18 @@ const styles = StyleSheet.create({
     color: '#fff',
     textAlign: 'center',
     marginBottom: 16,
+    paddingHorizontal: 24,
   },
   permissionButton: {
     marginTop: 16,
+    marginHorizontal: 24,
   },
   processingOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'center',
     alignItems: 'center',
+    borderRadius: 16,
   },
   processingText: {
     color: '#fff',

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getServerUrl, setServerUrl as saveServerUrl } from '../api/client';
+import { config } from '../config';
 
 interface SettingsState {
   serverUrl: string;
@@ -9,7 +10,7 @@ interface SettingsState {
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
-  serverUrl: 'http://localhost:8000',
+  serverUrl: config.apiUrl,
   isLoading: true,
 
   loadSettings: async () => {

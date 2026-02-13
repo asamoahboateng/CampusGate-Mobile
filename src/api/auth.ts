@@ -1,14 +1,44 @@
 import { createApiClient, setStoredToken, removeStoredToken, resetApiClient } from './client';
-import { User, ApiResponse } from '../types';
+import { User, School, ApiResponse, RegisterSchoolRequest, RegisterSchoolResponse } from '../types';
 
 interface LoginResponse {
   user: User;
+  school: School;
   token: string;
 }
 
-export const login = async (email: string, password: string, deviceName?: string): Promise<LoginResponse> => {
+interface SchoolLookupResponse {
+  id: number;
+  name: string;
+  code: string;
+  logo_url: string | null;
+}
+
+export const lookupSchool = async (code: string): Promise<SchoolLookupResponse | null> => {
+  try {
+    const client = await createApiClient();
+    const response = await client.get<ApiResponse<SchoolLookupResponse>>('/schools/lookup', {
+      params: { code },
+    });
+
+    if (response.data.success && response.data.data) {
+      return response.data.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const login = async (
+  schoolCode: string,
+  email: string,
+  password: string,
+  deviceName?: string
+): Promise<LoginResponse> => {
   const client = await createApiClient();
   const response = await client.post<ApiResponse<LoginResponse>>('/auth/login', {
+    school_code: schoolCode,
     email,
     password,
     device_name: deviceName,
@@ -44,4 +74,17 @@ export const getCurrentUser = async (): Promise<User> => {
   }
 
   throw new Error('Failed to get user');
+};
+
+export const registerSchool = async (data: RegisterSchoolRequest): Promise<RegisterSchoolResponse> => {
+  const client = await createApiClient();
+  const response = await client.post<ApiResponse<RegisterSchoolResponse>>('/auth/register', data);
+
+  if (response.data.success && response.data.data) {
+    await setStoredToken(response.data.data.token);
+    resetApiClient();
+    return response.data.data;
+  }
+
+  throw new Error(response.data.message || 'Registration failed');
 };

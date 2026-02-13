@@ -1,9 +1,10 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { LoginScreen } from '../screens';
+import { LoginScreen, RegisterScreen } from '../screens';
 
 export type AuthStackParamList = {
   Login: undefined;
+  Register: undefined;
 };
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -16,6 +17,15 @@ export const AuthNavigator: React.FC = () => {
       }}
     >
       <Stack.Screen name="Login" component={LoginScreen} />
+      <Stack.Screen
+        name="Register"
+        component={RegisterScreen}
+        options={{
+          headerShown: true,
+          headerTitle: '',
+          headerBackTitle: 'Back',
+        }}
+      />
     </Stack.Navigator>
   );
 };

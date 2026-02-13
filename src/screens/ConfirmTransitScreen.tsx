@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Alert, ScrollView } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -8,34 +8,71 @@ import { useLocation } from '../hooks';
 import { useOfflineStore } from '../store';
 import { getDeviceId } from '../utils';
 import { Button, Card, Avatar } from '../components';
-import { Guardian, Student, StudentStatus, AccessCode } from '../types';
+import { ScannerStackParamList } from '../navigation/MainNavigator';
 
-type RootStackParamList = {
-  Scanner: undefined;
-  ConfirmTransit: {
-    accessCode: AccessCode;
-    guardian: Guardian;
-    student: Student;
-    studentStatus: StudentStatus;
-  };
-  Success: {
-    transitType: 'drop_off' | 'pick_up';
-    studentName: string;
-  };
+type ConfirmTransitRouteProp = RouteProp<ScannerStackParamList, 'ConfirmTransit'>;
+
+const COOLDOWN_MINUTES = 5;
+
+const getMinutesRemaining = (lastTransitAt: string | null): number => {
+  if (!lastTransitAt) return 0;
+  const lastTime = new Date(lastTransitAt).getTime();
+  const now = Date.now();
+  const diffMs = now - lastTime;
+  const diffMinutes = diffMs / (1000 * 60);
+  const remaining = COOLDOWN_MINUTES - diffMinutes;
+  return remaining > 0 ? Math.ceil(remaining) : 0;
 };
-
-type ConfirmTransitRouteProp = RouteProp<RootStackParamList, 'ConfirmTransit'>;
 
 export const ConfirmTransitScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<NativeStackNavigationProp<ScannerStackParamList>>();
   const route = useRoute<ConfirmTransitRouteProp>();
   const { getCurrentLocation } = useLocation();
   const { addPending } = useOfflineStore();
 
-  const { accessCode, guardian, student, studentStatus } = route.params;
+  const { accessCode, guardian, student, studentStatus, transitType: selectedTransitType } = route.params;
+
+  const isDropOff = selectedTransitType === 'drop_off';
+
+  // Check cooldown for same transit type
+  const minutesRemaining = getMinutesRemaining(studentStatus.last_transit_at);
+  const isInCooldown = minutesRemaining > 0;
+  const lastWasDropOff = studentStatus.last_transit_type === 'drop_off';
+  const lastWasPickUp = studentStatus.last_transit_type === 'pick_up';
+
+  // Cooldown only applies to the same transit type
+  const dropOffInCooldown = isInCooldown && lastWasDropOff;
+  const pickUpInCooldown = isInCooldown && lastWasPickUp;
+
+  // Status-based restrictions
+  const canDropOffByStatus = !studentStatus.is_at_school;
+  const canPickUpByStatus = studentStatus.is_at_school;
+
+  // Combined restrictions (status + cooldown)
+  const canDropOff = canDropOffByStatus && !dropOffInCooldown;
+  const canPickUp = canPickUpByStatus && !pickUpInCooldown;
+
+  const canPerformSelectedAction = isDropOff ? canDropOff : canPickUp;
+  const selectedInCooldown = isDropOff ? dropOffInCooldown : pickUpInCooldown;
+
+  useEffect(() => {
+    if (!canPerformSelectedAction) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    }
+  }, [canPerformSelectedAction]);
 
   const handleTransit = async (transitType: 'drop_off' | 'pick_up') => {
+    // Double-check cooldown before proceeding
+    const isCooldownBlocked = transitType === 'drop_off' ? dropOffInCooldown : pickUpInCooldown;
+    if (isCooldownBlocked) {
+      Alert.alert(
+        'Please Wait',
+        `You must wait ${minutesRemaining} more minute${minutesRemaining > 1 ? 's' : ''} before another ${transitType === 'drop_off' ? 'drop off' : 'pick up'}.`
+      );
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -78,8 +115,30 @@ export const ConfirmTransitScreen: React.FC = () => {
     }
   };
 
+  const getWarningMessage = () => {
+    if (selectedInCooldown) {
+      return `Please wait ${minutesRemaining} minute${minutesRemaining > 1 ? 's' : ''} before another ${isDropOff ? 'drop off' : 'pick up'}.`;
+    }
+    if (isDropOff && !canDropOffByStatus) {
+      return 'Student is already at school. Cannot drop off.';
+    }
+    if (!isDropOff && !canPickUpByStatus) {
+      return 'Student is not at school. Cannot pick up.';
+    }
+    return null;
+  };
+
+  const warningMessage = getWarningMessage();
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Status/Cooldown Warning */}
+      {warningMessage && (
+        <View style={[styles.warningBanner, selectedInCooldown ? styles.warningCooldown : styles.warningStatus]}>
+          <Text style={styles.warningText}>{warningMessage}</Text>
+        </View>
+      )}
+
       <Card style={styles.card}>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Guardian</Text>
@@ -127,25 +186,49 @@ export const ConfirmTransitScreen: React.FC = () => {
       </Card>
 
       <View style={styles.actions}>
-        <Button
-          title="Drop Off"
-          onPress={() => handleTransit('drop_off')}
-          variant="success"
-          size="large"
-          loading={isLoading}
-          disabled={studentStatus.is_at_school}
-          style={styles.actionButton}
-        />
-
-        <Button
-          title="Pick Up"
-          onPress={() => handleTransit('pick_up')}
-          variant="primary"
-          size="large"
-          loading={isLoading}
-          disabled={!studentStatus.is_at_school}
-          style={styles.actionButton}
-        />
+        {isDropOff ? (
+          <>
+            <Button
+              title={dropOffInCooldown ? `Drop Off (${minutesRemaining}m)` : 'Drop Off'}
+              onPress={() => handleTransit('drop_off')}
+              variant="success"
+              size="large"
+              loading={isLoading}
+              disabled={!canDropOff}
+              style={styles.primaryAction}
+            />
+            <Button
+              title={pickUpInCooldown ? `Pick Up Instead (${minutesRemaining}m)` : 'Pick Up Instead'}
+              onPress={() => handleTransit('pick_up')}
+              variant="outline"
+              size="large"
+              loading={isLoading}
+              disabled={!canPickUp}
+              style={styles.secondaryAction}
+            />
+          </>
+        ) : (
+          <>
+            <Button
+              title={pickUpInCooldown ? `Pick Up (${minutesRemaining}m)` : 'Pick Up'}
+              onPress={() => handleTransit('pick_up')}
+              variant="primary"
+              size="large"
+              loading={isLoading}
+              disabled={!canPickUp}
+              style={styles.primaryAction}
+            />
+            <Button
+              title={dropOffInCooldown ? `Drop Off Instead (${minutesRemaining}m)` : 'Drop Off Instead'}
+              onPress={() => handleTransit('drop_off')}
+              variant="outline"
+              size="large"
+              loading={isLoading}
+              disabled={!canDropOff}
+              style={styles.secondaryAction}
+            />
+          </>
+        )}
       </View>
 
       <Button
@@ -165,6 +248,23 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+  },
+  warningBanner: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  warningStatus: {
+    backgroundColor: '#fef3c7',
+  },
+  warningCooldown: {
+    backgroundColor: '#fee2e2',
+  },
+  warningText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#92400e',
+    textAlign: 'center',
   },
   card: {
     padding: 20,
@@ -230,12 +330,14 @@ const styles = StyleSheet.create({
     color: '#1f2937',
   },
   actions: {
-    flexDirection: 'row',
     marginTop: 24,
     gap: 12,
   },
-  actionButton: {
-    flex: 1,
+  primaryAction: {
+    width: '100%',
+  },
+  secondaryAction: {
+    width: '100%',
   },
   cancelButton: {
     marginTop: 16,

@@ -11,16 +11,20 @@ import {
   ActivityScreen,
   SettingsScreen,
 } from '../screens';
+import { ManagementNavigator } from './ManagementNavigator';
 import { AccessCode, Guardian, Student, StudentStatus } from '../types';
 
 export type ScannerStackParamList = {
   Scanner: undefined;
-  ManualEntry: undefined;
+  ManualEntry: {
+    transitType: 'drop_off' | 'pick_up';
+  };
   ConfirmTransit: {
     accessCode: AccessCode;
     guardian: Guardian;
     student: Student;
     studentStatus: StudentStatus;
+    transitType: 'drop_off' | 'pick_up';
   };
   Success: {
     transitType: 'drop_off' | 'pick_up';
@@ -31,6 +35,7 @@ export type ScannerStackParamList = {
 export type MainTabParamList = {
   ScannerStack: undefined;
   Activity: undefined;
+  ManagementStack: undefined;
   Settings: undefined;
 };
 
@@ -84,6 +89,8 @@ const TabIcon: React.FC<{ name: string; focused: boolean; badge?: number }> = ({
         return 'S';
       case 'Activity':
         return 'A';
+      case 'Manage':
+        return 'M';
       case 'Settings':
         return 'G';
       default:
@@ -116,9 +123,12 @@ export const MainNavigator: React.FC = () => {
         tabBarActiveTintColor: '#2563eb',
         tabBarInactiveTintColor: '#6b7280',
         tabBarStyle: {
-          paddingBottom: 8,
-          paddingTop: 8,
-          height: 60,
+          paddingBottom: 28,
+          paddingTop: 12,
+          height: 85,
+          backgroundColor: '#fff',
+          borderTopWidth: 1,
+          borderTopColor: '#e5e7eb',
         },
         tabBarLabelStyle: {
           fontSize: 12,
@@ -143,6 +153,15 @@ export const MainNavigator: React.FC = () => {
           tabBarIcon: ({ focused }) => (
             <TabIcon name="Activity" focused={focused} badge={pendingTransits.length} />
           ),
+        }}
+      />
+      <Tab.Screen
+        name="ManagementStack"
+        component={ManagementNavigator}
+        options={{
+          headerShown: false,
+          tabBarLabel: 'Manage',
+          tabBarIcon: ({ focused }) => <TabIcon name="Manage" focused={focused} />,
         }}
       />
       <Tab.Screen

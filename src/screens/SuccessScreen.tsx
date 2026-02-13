@@ -26,8 +26,8 @@ export const SuccessScreen: React.FC = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     const timer = setTimeout(() => {
-      navigation.navigate('Scanner');
-    }, 3000);
+      navigation.popToTop();
+    }, 2000);
 
     return () => clearTimeout(timer);
   }, []);
@@ -50,7 +50,7 @@ export const SuccessScreen: React.FC = () => {
 
       <Button
         title="Scan Another"
-        onPress={() => navigation.navigate('Scanner')}
+        onPress={() => navigation.popToTop()}
         variant="outline"
         style={styles.button}
         textStyle={styles.buttonText}

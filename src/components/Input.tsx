@@ -19,14 +19,25 @@ export const Input: React.FC<InputProps> = ({
   error,
   containerStyle,
   style,
+  multiline,
+  numberOfLines,
   ...props
 }) => {
   return (
     <View style={[styles.container, containerStyle]}>
       {label && <Text style={styles.label}>{label}</Text>}
       <TextInput
-        style={[styles.input, error && styles.inputError, style]}
+        style={[
+          styles.input,
+          multiline && styles.inputMultiline,
+          multiline && numberOfLines ? { minHeight: numberOfLines * 24 + 24 } : null,
+          error && styles.inputError,
+          style,
+        ]}
         placeholderTextColor="#9ca3af"
+        multiline={multiline}
+        numberOfLines={numberOfLines}
+        textAlignVertical={multiline ? 'top' : 'center'}
         {...props}
       />
       {error && <Text style={styles.error}>{error}</Text>}
@@ -53,6 +64,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#fff',
     color: '#1f2937',
+  },
+  inputMultiline: {
+    paddingTop: 12,
   },
   inputError: {
     borderColor: '#ef4444',

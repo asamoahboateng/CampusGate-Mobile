@@ -6,12 +6,13 @@ import {
   ScrollView,
   Alert,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { useAuthStore, useSettingsStore, useOfflineStore } from '../store';
 import { Button, Input, Card } from '../components';
 
 export const SettingsScreen: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user, school, logout } = useAuthStore();
   const { serverUrl, setServerUrl, loadSettings } = useSettingsStore();
   const { pendingTransits, syncPending, isSyncing } = useOfflineStore();
 
@@ -63,6 +64,24 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {school && (
+        <Card style={styles.card}>
+          <Text style={styles.sectionTitle}>School</Text>
+          <View style={styles.row}>
+            <Text style={styles.label}>Name</Text>
+            <Text style={styles.value}>{school.name}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Code</Text>
+            <Text style={[styles.value, styles.codeValue]}>{school.code}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Timezone</Text>
+            <Text style={styles.value}>{school.timezone}</Text>
+          </View>
+        </Card>
+      )}
+
       <Card style={styles.card}>
         <Text style={styles.sectionTitle}>User</Text>
         <View style={styles.row}>
@@ -72,6 +91,12 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.row}>
           <Text style={styles.label}>Email</Text>
           <Text style={styles.value}>{user?.email || 'N/A'}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Role</Text>
+          <Text style={styles.value}>
+            {user?.role === 'school_admin' ? 'School Admin' : user?.role === 'staff' ? 'Staff' : user?.role || 'N/A'}
+          </Text>
         </View>
       </Card>
 
@@ -198,6 +223,11 @@ const styles = StyleSheet.create({
   },
   link: {
     color: '#2563eb',
+  },
+  codeValue: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '600',
+    color: '#1f2937',
   },
   urlActions: {
     flexDirection: 'row',

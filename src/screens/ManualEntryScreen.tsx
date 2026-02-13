@@ -1,26 +1,20 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { verifyCode } from '../api';
 import { Button, Input, Card } from '../components';
+import { ScannerStackParamList } from '../navigation/MainNavigator';
 
-type RootStackParamList = {
-  Scanner: undefined;
-  ConfirmTransit: {
-    accessCode: any;
-    guardian: any;
-    student: any;
-    studentStatus: any;
-  };
-  ManualEntry: undefined;
-};
+type ManualEntryRouteProp = RouteProp<ScannerStackParamList, 'ManualEntry'>;
 
 export const ManualEntryScreen: React.FC = () => {
   const [code, setCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<NativeStackNavigationProp<ScannerStackParamList>>();
+  const route = useRoute<ManualEntryRouteProp>();
+  const { transitType } = route.params;
 
   const handleSubmit = async () => {
     if (!code.trim()) {
@@ -40,6 +34,7 @@ export const ManualEntryScreen: React.FC = () => {
           guardian: result.data.guardian,
           student: result.data.student,
           studentStatus: result.data.student_status,
+          transitType,
         });
       } else {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -56,9 +51,17 @@ export const ManualEntryScreen: React.FC = () => {
     }
   };
 
+  const isDropOff = transitType === 'drop_off';
+
   return (
     <View style={styles.container}>
       <Card style={styles.card}>
+        <View style={[styles.modeBadge, isDropOff ? styles.dropOffBadge : styles.pickUpBadge]}>
+          <Text style={styles.modeBadgeText}>
+            {isDropOff ? 'Drop Off' : 'Pick Up'}
+          </Text>
+        </View>
+
         <Text style={styles.title}>Enter Access Code</Text>
         <Text style={styles.subtitle}>Enter the code printed below the QR code</Text>
 
@@ -77,6 +80,7 @@ export const ManualEntryScreen: React.FC = () => {
           loading={isLoading}
           disabled={!code.trim()}
           size="large"
+          variant={isDropOff ? 'success' : 'primary'}
         />
 
         <Button
@@ -99,6 +103,24 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: 24,
+  },
+  modeBadge: {
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginBottom: 16,
+  },
+  dropOffBadge: {
+    backgroundColor: '#dcfce7',
+  },
+  pickUpBadge: {
+    backgroundColor: '#dbeafe',
+  },
+  modeBadgeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1f2937',
   },
   title: {
     fontSize: 24,

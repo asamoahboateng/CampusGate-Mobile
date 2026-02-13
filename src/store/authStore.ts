@@ -1,30 +1,33 @@
 import { create } from 'zustand';
-import { User } from '../types';
+import { User, School } from '../types';
 import { login as apiLogin, logout as apiLogout, getCurrentUser } from '../api/auth';
 import { getStoredToken } from '../api/client';
 
 interface AuthState {
   user: User | null;
+  school: School | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (schoolCode: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
   clearError: () => void;
+  setAuth: (user: User, school: School) => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
+  school: null,
   isAuthenticated: false,
   isLoading: true,
   error: null,
 
-  login: async (email: string, password: string) => {
+  login: async (schoolCode: string, email: string, password: string) => {
     set({ isLoading: true, error: null });
     try {
-      const { user } = await apiLogin(email, password);
-      set({ user, isAuthenticated: true, isLoading: false });
+      const { user, school } = await apiLogin(schoolCode, email, password);
+      set({ user, school, isAuthenticated: true, isLoading: false });
     } catch (error: any) {
       const message = error.response?.data?.message || error.message || 'Login failed';
       set({ error: message, isLoading: false });
@@ -37,7 +40,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       await apiLogout();
     } finally {
-      set({ user: null, isAuthenticated: false, isLoading: false });
+      set({ user: null, school: null, isAuthenticated: false, isLoading: false });
     }
   },
 
@@ -51,11 +54,16 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
 
       const user = await getCurrentUser();
-      set({ user, isAuthenticated: true, isLoading: false });
+      const school = user.school || null;
+      set({ user, school, isAuthenticated: true, isLoading: false });
     } catch (error) {
-      set({ user: null, isAuthenticated: false, isLoading: false });
+      set({ user: null, school: null, isAuthenticated: false, isLoading: false });
     }
   },
 
   clearError: () => set({ error: null }),
+
+  setAuth: (user: User, school: School) => {
+    set({ user, school, isAuthenticated: true, isLoading: false, error: null });
+  },
 }));
